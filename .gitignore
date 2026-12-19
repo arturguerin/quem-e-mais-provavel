@@ -1,0 +1,6 @@
+config.json
+fotos/
+partida.json
+partida.tmp
+.env
+__pycache__/

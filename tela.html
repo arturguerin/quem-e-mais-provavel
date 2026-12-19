@@ -1,0 +1,97 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#102d27"><title>Quem é mais provável?</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102d27;color:#fff9e7;font:500 18px/1.45 system-ui,sans-serif;min-height:100vh}header{display:flex;align-items:center;justify-content:space-between;padding:15px max(5vw,18px);border-bottom:1px solid #54736b;text-transform:uppercase;letter-spacing:.12em;font-weight:850}header span{color:#daf456}header button{padding:8px;background:transparent;color:#fff;border:1px solid #79948b;font-size:14px}main{max-width:1180px;margin:auto;padding:4vh max(4vw,18px) 7vh}h1{font-size:clamp(2.6rem,6.7vw,6.8rem);line-height:1.01;letter-spacing:-.065em;max-width:18ch;margin:.35em 0;overflow-wrap:anywhere}em{color:#ddf764}h2{font-size:clamp(1.5rem,3vw,2.8rem)}.tag{font:700 15px/1.45 monospace;text-transform:uppercase;letter-spacing:.1em;color:#ddf764}button{border:0;border-radius:10px;padding:15px 23px;background:#ddf764;color:#14291f;font:750 18px system-ui;cursor:pointer}button:focus-visible,input:focus,textarea:focus{outline:3px solid #ffaf64;outline-offset:3px}button:disabled{opacity:.42;cursor:default}form{margin:12px 0}label{display:block;margin-bottom:16px}input,textarea{display:block;border:1px solid #91a99d;border-radius:8px;background:#f8f8ea;color:#102d27;padding:13px;font:inherit;margin-top:7px;width:min(100%,500px)}textarea{min-height:95px}.grid,.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px}.grid form{margin:0}.grid button,.scores>div{display:flex;align-items:center;text-align:left;gap:12px;padding:10px;background:#224438;color:white;border:1px solid #526f61;width:100%;border-radius:10px}.scores strong{margin-left:auto;color:#ddf764}.scores i{width:38px;height:38px}i{display:inline-block;vertical-align:middle;width:54px;height:54px;background-image:var(--quadra-fotos,none);border-radius:50%;flex:none}.lobby{display:flex;justify-content:space-between;align-items:center;gap:3vw}.qr{width:min(34vw,340px);border-radius:14px}.sent{background:#214735;padding:14px;border-left:4px solid #ddf764}.error:not(:empty){padding:12px;background:#ffd6a8;color:#291c11}.error:empty{display:none}@media(max-width:600px){.lobby{flex-direction:column;align-items:flex-start}.qr{width:220px}.grid{grid-template-columns:1fr 1fr}.grid button{flex-direction:column;align-items:center;text-align:center;min-height:110px;font-size:16px}.scores{grid-template-columns:1fr}header{font-size:14px}}
+</style><header><span>◉ &nbsp; Quem é mais provável?</span><button type="button" onclick="document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()">Tela cheia</button></header><main><p class="error" role="alert"></p>{{BODY}}</main>
+<script>
+const mode=location.pathname==='/tv'?'tv':'player';
+const hostKey=new URLSearchParams(location.search).get('chave')||'';
+const storageKey='quem-e-mais-provavel-'+mode;
+const main=document.querySelector('main');
+let token=null,revision=-1,busy=false,queued=null,photos=null,qr=null;
+try { token=localStorage.getItem(storageKey); } catch {}
+function storeToken(value){
+  token=value;
+  try { if(value) localStorage.setItem(storageKey,value); else localStorage.removeItem(storageKey); } catch {}
+}
+async function post(path,data){
+  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,session:token,mode,host_key:hostKey}),cache:'no-store'});
+  if(!response.ok) throw new Error('Conexão temporariamente indisponível. Tente novamente.');
+  return response;
+}
+async function media(kind){
+  return URL.createObjectURL(await (await post('/media',{kind})).blob());
+}
+async function loadMedia(){
+  if(!token) return;
+  const expected=token;
+  if(!photos){
+    const url=await media('photos');
+    if(token!==expected){URL.revokeObjectURL(url);return;}
+    photos=url;
+    document.documentElement.style.setProperty('--quadra-fotos','url("'+photos+'")');
+  }
+  const image=main.querySelector('[data-media="qr"]');
+  if(image){
+    if(!qr) qr=await media('qr');
+    if(token===expected) image.src=qr;
+  }
+}
+function showError(message){main.querySelector('.error').textContent=message;}
+function draftKey(){return 'quadra-draft-'+token;}
+function rememberDraft(){
+  const fields=[...main.querySelectorAll('textarea[name^="q"]')];
+  if(!fields.length) return;
+  try { sessionStorage.setItem(draftKey(),JSON.stringify(Object.fromEntries(fields.map(f=>[f.name,f.value])))); } catch {}
+}
+function restoreDraft(){
+  const fields=[...main.querySelectorAll('textarea[name^="q"]')];
+  try {
+    const draft=JSON.parse(sessionStorage.getItem(draftKey())||'{}');
+    for(const field of fields) if(draft[field.name]) field.value=draft[field.name];
+    for(const field of fields) field.addEventListener('input',rememberDraft);
+  } catch {}
+}
+function render(result){
+  if(token!==result.session){
+    if(photos) URL.revokeObjectURL(photos);
+    if(qr) URL.revokeObjectURL(qr);
+    photos=null;qr=null;document.documentElement.style.removeProperty('--quadra-fotos');
+    storeToken(result.session);
+  }
+  revision=result.revision;
+  main.innerHTML='<p class="error" role="alert"></p>'+result.html;
+  showError(result.error||'');
+  restoreDraft();
+  loadMedia().catch(()=>{});
+}
+async function command(data,force=false){
+  if(busy) return;
+  busy=true;
+  const button=main.querySelector('button:focus');
+  if(button) button.disabled=true;
+  try{
+    const result=await (await post('/api',data)).json();
+    if(data.action==='submit_questions' && !result.error && result.session){
+      try {sessionStorage.removeItem(draftKey());} catch {}
+    }
+    if(force||result.revision!==revision||result.session!==token||result.error) render(result);
+  }catch(error){showError(error.message);}
+  finally{
+    busy=false;if(button) button.disabled=false;
+    if(queued){const next=queued;queued=null;command(next,true);}
+  }
+}
+main.addEventListener('submit',event=>{
+  event.preventDefault();
+  rememberDraft();
+  const data=Object.fromEntries(new FormData(event.target));
+  if(busy){queued=data;return;}
+  command(data,true);
+});
+command({action:'state'},true);
+setInterval(()=>{
+  if(main.querySelector('textarea')&&token) return;
+  command({action:'state'});
+  if(token&&!photos) loadMedia().catch(()=>{});
+},2000);
+</script></html>

@@ -1,0 +1,21 @@
+{
+  "participantes": [
+    {
+      "nome": "Pessoa 1"
+    },
+    {
+      "nome": "Pessoa 2"
+    },
+    {
+      "nome": "Pessoa 3"
+    },
+    {
+      "nome": "Pessoa 4"
+    }
+  ],
+  "perguntas": [
+    "Quem tem mais chance de chegar atrasado?",
+    "Quem faria amizade com todo mundo em uma viagem?",
+    "Quem lembraria do aniversário de todos?"
+  ]
+}

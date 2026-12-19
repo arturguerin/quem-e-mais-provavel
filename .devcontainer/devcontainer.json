@@ -1,0 +1,14 @@
+{
+  "name": "Quem é mais provável?",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "postCreateCommand": "pip install -r requirements.txt",
+  "forwardPorts": [
+    8765
+  ],
+  "portsAttributes": {
+    "8765": {
+      "label": "Jogo",
+      "onAutoForward": "notify"
+    }
+  }
+}
